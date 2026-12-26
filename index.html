@@ -213,12 +213,15 @@ function arrow(g, x1, y1, x2, y2, col, lw = 2.2) {
   g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - Math.cos(a - .45) * hs, y2 - Math.sin(a - .45) * hs); g.lineTo(x2 - Math.cos(a + .45) * hs, y2 - Math.sin(a + .45) * hs); g.closePath(); g.fill();
 }
 function pill(g, txt, x, y, col, align = 'center', size = 12) {
-  g.font = `600 ${size}px ${C['f-ui']}`; const tw = g.measureText(txt).width + 10, h = size + 7;
-  const x0 = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
+  const W = g.canvas.width / dpr; g.font = `600 ${size}px ${C['f-ui']}`; let tw = g.measureText(txt).width + 10; const h = size + 7;
+  if (tw > W - 4) { g.font = `600 ${size * (W - 14) / (tw - 10)}px ${C['f-ui']}`; tw = g.measureText(txt).width + 10; }
+  const x0 = Math.max(2, Math.min(W - tw - 2, align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x)); // 标签不出画布
   g.fillStyle = C.pill; g.beginPath(); g.roundRect ? g.roundRect(x0, y - h / 2, tw, h, 4) : g.rect(x0, y - h / 2, tw, h); g.fill();
   g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x0 + 5, y + .5);
 }
 function txt(g, s, x, y, col, size = 12, align = 'center', base = 'middle', weight = 500) { g.font = `${weight} ${size}px ${C['f-ui']}`; g.fillStyle = col; g.textAlign = align; g.textBaseline = base; g.fillText(s, x, y); }
+// 写不下就自动缩小字号;maxW 是可用宽度
+function txtFit(g, s, x, y, maxW, col, size = 12, align = 'center', base = 'middle', weight = 500) { g.font = `${weight} ${size}px ${C['f-ui']}`; const w = g.measureText(s).width; txt(g, s, x, y, col, w > maxW ? Math.max(9, size * maxW / w) : size, align, base, weight); }
 function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
 // 通用坐标系
 function axes(g, W, H, o) {
@@ -353,7 +356,7 @@ STEPS.push({
     g.fillStyle = C.gap; g.beginPath(); g.arc(F.X(k[0]), F.Y(k[1]), 6, 0, TAU); g.fill(); txt(g, 'k', F.X(k[0]) + 8, F.Y(k[1]), C.gap, 14, 'left', 'middle', 700);
     g.fillStyle = C.accent; g.beginPath(); g.arc(F.X(ak[0]), F.Y(ak[1]), 6, 0, TAU); g.fill(); txt(g, 'αk', F.X(ak[0]) + 8, F.Y(ak[1]), C.accent, 14, 'left', 'middle', 700);
     const e1 = E2(...k), e2 = E2(...apply(M, k));
-    $('read').hidden = false; $('read').textContent = `E(k) = ${e1.toFixed(4)}    E(αk) = ${e2.toFixed(4)}    ${Math.abs(e1 - e2) < 1e-9 ? '相等 ✓' : '不相等 ✗(不是对称操作)'}`;
+    read(`E(k) = ${e1.toFixed(4)}    E(αk) = ${e2.toFixed(4)}    ${Math.abs(e1 - e2) < 1e-9 ? '相等 ✓' : '不相等 ✗(不是对称操作)'}`);
   },
   tick(dt) { if (P.opT < 1) P.opT = Math.min(1, P.opT + dt / 1.4); }
 });
@@ -420,7 +423,7 @@ STEPS.push({
     bc.E.forEach((e, b) => { g.strokeStyle = [C.neg, C.c1, C.c2][b]; g.lineWidth = 2.4; g.beginPath(); bc.ks.forEach((k, i) => i ? g.lineTo(ax.X(k), ax.Y(e[i])) : g.moveTo(ax.X(k), ax.Y(e[i]))); g.stroke(); });
     const r = solve1(P.kd), r2 = solve1(-P.kd);
     g.fillStyle = C.gap; g.beginPath(); g.arc(ax.X(P.kd), ax.Y(r.vals[0]), 6, 0, TAU); g.fill(); g.fillStyle = C.accent; g.beginPath(); g.arc(ax.X(-P.kd), ax.Y(r2.vals[0]), 6, 0, TAU); g.fill();
-    $('read').hidden = false; $('read').textContent = `E₁(k) = ${r.vals[0].toFixed(6)}   E₁(−k) = ${r2.vals[0].toFixed(6)}   差 = ${Math.abs(r.vals[0] - r2.vals[0]).toExponential(1)}`;
+    read(`E₁(k) = ${r.vals[0].toFixed(6)}   E₁(−k) = ${r2.vals[0].toFixed(6)}   差 = ${Math.abs(r.vals[0] - r2.vals[0]).toExponential(1)}`);
   }
 });
 STEPS.push({
@@ -547,7 +550,7 @@ STEPS.push({
     const g = o.g, W = o.w, H = o.h, rows = [['一般点', 48, 1], ['Δ 轴(Γ–X)', 6, 8], ['Σ 轴(Γ–M)', 12, 4], ['Λ 轴(Γ–R)', 8, 6], ['X 点', 3, 16], ['M 点', 3, 16], ['R 点', 1, 48], ['Γ 点', 1, 48]];
     const L = W * 0.3, bw = W * 0.6, rh = H / (rows.length + 1.2);
     txt(g, 'k 星成员数', L + bw / 2, rh * 0.5, C.muted, 12, 'center');
-    rows.forEach(([n, st, beta], i) => { const y = rh * (i + 1.2); txt(g, n, L - 8, y, C.ink, 12.5, 'right', 'middle', 600); g.fillStyle = C.accent; g.globalAlpha = .6; g.fillRect(L, y - rh * 0.32, bw * st / 48, rh * 0.64); g.globalAlpha = 1; txt(g, `${st} × ${beta} = 48`, L + bw * st / 48 + 6, y, C.ink, 12, 'left', 'middle'); });
+    rows.forEach(([n, st, beta], i) => { const y = rh * (i + 1.2); txt(g, n, L - 8, y, C.ink, 12.5, 'right', 'middle', 600); g.fillStyle = C.accent; g.globalAlpha = .6; g.fillRect(L, y - rh * 0.32, bw * st / 48, rh * 0.64); g.globalAlpha = 1; const s = `${st} × ${beta} = 48`, x = L + bw * st / 48; g.font = `500 12px ${C['f-ui']}`; if (x + 6 + g.measureText(s).width > W - 4) txt(g, s, x - 6, y, C.ink, 12, 'right', 'middle'); else txt(g, s, x + 6, y, C.ink, 12, 'left', 'middle'); });
   }
 });
 
@@ -568,6 +571,9 @@ function charTable() {
 }
 /* ================= 框架 ================= */
 let cur = 0;
+// 读数条:内容变了才写。每帧都改网页文字的话,公式排版等不到空档
+let readNow = null;
+function read(s) { if (s === readNow) return; readNow = s; $('read').hidden = false; $('read').textContent = s; }
 $('tabs').innerHTML = STEPS.map((s, i) => `<button class="tab" data-s="${i}" aria-pressed="${i === 0}">${s.tab[0]}<small>${s.tab[1]}</small></button>`).join('');
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) setStep(+b.dataset.s); });
 function setStep(i) {
@@ -577,12 +583,17 @@ function setStep(i) {
   if (typeof refreshLesson === 'function') refreshLesson(); else $('lesson').innerHTML = s.lesson(); if (typeof buildOps === 'function') buildOps(); if (s.enter) s.enter.call(s);
   $('ctl').innerHTML = (s.ctl || []).map(([k, l, mn, mx, st]) => `<div class="field"><label for="c_${k}">${l}</label><output id="o_${k}"></output><input id="c_${k}" data-k="${k}" type="range" min="${mn}" max="${mx}" step="${st}"></div>`).join('');
   $('btns').innerHTML = (s.btn || []).map(([l], j) => `<button class="btn" data-b="${j}">${l}</button>`).join('');
-  $('read').hidden = true;
+  $('read').hidden = true; readNow = null;
   syncCtl();
 }
-$('ctl').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; P[k] = +e.target.value; if (k === 'a' || k === 'xi') getJ(); P.wanAuto = false; P.siAuto = false; if (k === 'pathS') P.playing = false; syncCtl(); });
-$('btns').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; STEPS[cur].btn[+b.dataset.b][1](); });
-function syncCtl(quiet) { (STEPS[cur].ctl || []).forEach(([k, , , , , f]) => { const el = $('c_' + k); if (!el) return; if (!quiet || document.activeElement !== el) el.value = P[k]; $('o_' + k).textContent = f(P[k]); }); }
+$('ctl').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; P[k] = +e.target.value; if (k === 'a' || k === 'xi') getJ(); P.wanAuto = false; P.siAuto = false; if (k === 'pathS') P.playing = false; changed(); });
+$('btns').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; STEPS[cur].btn[+b.dataset.b][1](); changed(); });
+// 数值变了:滑块跟上;讲解里写了当前数值的步骤(live: true)重写讲解
+function changed() { syncCtl(); const s = STEPS[cur]; if (s.live) $('lesson').innerHTML = s.lesson(); }
+// 动画每帧都会调 syncCtl(true):滑块每帧跟着走,读数文字 0.12 秒写一次,给公式排版留出空档
+let ctlAt = 0, ctlLater = 0;
+function syncCtl(quiet) { const now = performance.now(), write = !quiet || now - ctlAt > 120; if (write) ctlAt = now; else if (!ctlLater) ctlLater = setTimeout(() => { ctlLater = 0; syncCtl(true); }, 130);
+  (STEPS[cur].ctl || []).forEach(([k, , , , , f]) => { const el = $('c_' + k); if (!el) return; if (!quiet || document.activeElement !== el) el.value = P[k]; if (write) $('o_' + k).textContent = f(P[k]); }); }
 $('cvA').addEventListener('click', e => { const s = STEPS[cur]; if (!s.click) return; const r = e.currentTarget.getBoundingClientRect(); s.click.call(s, e.clientX - r.left, e.clientY - r.top); });
 
 { const c = $('cvA'); let dn = false;
